@@ -2,11 +2,12 @@
 export ZSH=${HOME}/.oh-my-zsh
 ZSH_THEME="robbyrussell"
 test -e ${HOME}/.iterm2_shell_integration.zsh && source ${HOME}/.iterm2_shell_integration.zsh
-export EDITOR=/usr/local/bin/nvim
-export VISUAL=/usr/local/bin/nvim
+export EDITOR=/opt/homebrew/bin/nvim
+export VISUAL=/opt/homebrew/bin/nvim
 autoload -U +X bashcompinit && bashcompinit
 
 source $ZSH/oh-my-zsh.sh
+
 
 # vim
 alias vim='nvim'
@@ -36,8 +37,6 @@ alias gpt='git push --follow-tags'
 alias ~p='cd ~/projects'
 alias ~kh='cd ~/projects/conferences/hashicorp'
 alias dotfiles='cd ~/projects/personal/dotfiles'
-alias dropbox='~/Dropbox'
-alias agendap='~/Dropbox/agenda/'
 alias ~m='cd ~/projects/personal'
 alias cjf='groovyc jenkinsfile && rm jenkinsfile\$_run*  && rm jenkinsfile\$_*.class'
 alias dh='screen ~/Library/Containers/com.docker.docker/Data/com.docker.driver.amd64-linux/tty'
@@ -73,8 +72,19 @@ function cgf() {
         groovyc "$1".groovy && rm "$1"\$_call* && rm "$1".class
     fi
 }
+
+export PATH="/usr/local/opt/go@1.12/bin:/opt/apache-maven-3.6.3/bin:$PATH"
+
+export NVM_DIR="$HOME/.nvm"
+[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
+
 function a()
 {
+    if [[ -z "${AGENDA_DIR:-}" ]]; then
+        print -u2 'Set AGENDA_DIR in ~/.zshrc.local to use the agenda.'
+        return 1
+    fi
+
     local year=$(date +%Y)
     local month=$(date +%m)
     local month_name=$(date +%B)
@@ -92,10 +102,23 @@ function a()
 MARKDOWN
 )
     echo $agenda_template
-    local agenda_path="${HOME}/projects/beeswax/agenda/${year}"
-    local file="${agenda_path}/${month}.${day}.md"
+    local agenda_path="$AGENDA_DIR/$year"
+    mkdir -p -- "$agenda_path" || return
+    local file="$agenda_path/$month.$day.md"
     if [ ! -f "${file}" ]; then
-      echo ${agenda_template} > ${file}
+        print -r -- "$agenda_template" > "$file" || return
     fi
     e "${file}"
 }
+
+[ -f ~/.fzf.zsh ] && source ~/.fzf.zsh
+bindkey "ç" fzf-cd-widget
+[ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
+
+# Added by cua-driver-rs installer — see https://github.com/trycua/cua
+export PATH="/Users/jon/.local/bin:$PATH"
+
+# sentry
+fpath=("/Users/jon/.local/share/zsh/site-functions" $fpath); if [[ -o interactive ]]; then if ! (( $+functions[compdef] )); then autoload -Uz compinit; compinit; fi; autoload -Uz _sentry; compdef _sentry sentry; fi
+
+[[ ! -r "$HOME/.zshrc.local" ]] || source "$HOME/.zshrc.local"

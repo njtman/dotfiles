@@ -23,11 +23,19 @@ defaults write -g InitialKeyRepeat -int 12
 defaults write -g KeyRepeat -int 1
 ```
 
-Keep machine-specific exports, work aliases, and environment settings in `~/.zshrc.local`, which loads after the managed shell config. Set `DOTFILES_CHECKOUT` for the `dotfiles` alias if the checkout is elsewhere, and `AGENDA_DIR` for the agenda root. Both editors source `~/.vimrc_local` when present.
+Keep machine-specific exports, work aliases, and environment settings in `~/.zshrc.local`, which loads after the managed shell config. Set `AGENDA_DIR` if you use the `a` agenda command. The optional `dotfiles` shortcut defaults to `~/dotfiles`. Set `DOTFILES_CHECKOUT` to point the shortcut elsewhere. Both editors source `~/.vimrc_local` when present.
+
+To opt into a future work profile, add the line below to your private `~/.zshrc.local` and keep the profile in `~/.profile_work`.
+
+```zsh
+[[ ! -r "$HOME/.profile_work" ]] || source "$HOME/.profile_work"
+```
 
 ## Migrate and roll back
 
 Apply recognizes configuration links from the old installer into this checkout or the explicit legacy checkout. It preserves the optional `~/dotfiles` checkout alias. It backs up the affected paths, including each legacy link, under `~/.dotfiles-backups/`. It stops on unexpected links or files and on edits to previously applied files. Review those paths before moving them aside or incorporating the edits into the managed configuration.
+
+When a legacy `~/.zshrc` differs from the managed shell config, preview prints a command to compare them and plain apply stops. Use `./bootstrap --apply --keep-legacy-zsh` to migrate the other configs while keeping the existing shell active. After reviewing the diff and moving any settings you still need into `~/.zshrc.local`, use `./bootstrap --apply --replace-legacy-zsh` to finish the shell migration.
 
 ```sh
 ./bootstrap --rollback

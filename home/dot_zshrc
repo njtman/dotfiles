@@ -47,8 +47,6 @@ alias gpt='git push --follow-tags'
 alias ~p='cd ~/projects'
 alias ~kh='cd ~/projects/conferences/hashicorp'
 alias dotfiles='cd "${DOTFILES_CHECKOUT:-$HOME/dotfiles}"'
-alias dropbox='~/Dropbox'
-alias agendap='~/Dropbox/agenda/'
 alias ~m='cd ~/projects/personal'
 alias cjf='groovyc jenkinsfile && rm jenkinsfile\$_run*  && rm jenkinsfile\$_*.class'
 alias dh='screen ~/Library/Containers/com.docker.docker/Data/com.docker.driver.amd64-linux/tty'
@@ -90,6 +88,11 @@ export NVM_DIR="$HOME/.nvm"
 
 function a()
 {
+    if [[ -z "${AGENDA_DIR:-}" ]]; then
+        print -u2 'Set AGENDA_DIR in ~/.zshrc.local to use the agenda.'
+        return 1
+    fi
+
     local year=$(date +%Y)
     local month=$(date +%m)
     local month_name=$(date +%B)
@@ -107,10 +110,11 @@ function a()
 MARKDOWN
 )
     echo $agenda_template
-    local agenda_path="${AGENDA_DIR:-$HOME/Dropbox/agenda}/${year}"
-    local file="${agenda_path}/${month}.${day}.md"
+    local agenda_path="$AGENDA_DIR/$year"
+    mkdir -p -- "$agenda_path" || return
+    local file="$agenda_path/$month.$day.md"
     if [ ! -f "${file}" ]; then
-      echo ${agenda_template} > ${file}
+        print -r -- "$agenda_template" > "$file" || return
     fi
     e "${file}"
 }

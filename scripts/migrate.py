@@ -7,6 +7,7 @@ import fcntl
 import json
 import os
 from pathlib import Path
+import shlex
 import shutil
 import stat
 import subprocess
@@ -207,6 +208,9 @@ def run():
     mode.add_argument("--rollback", action="store_true", help="restore the latest apply")
     parser.add_argument("--home", type=Path, default=Path.home(), help="existing destination home")
     parser.add_argument("--legacy-root", type=Path, help="previous checkout, when relocating")
+    zsh = parser.add_mutually_exclusive_group()
+    zsh.add_argument("--keep-legacy-zsh", action="store_true", help="leave the legacy .zshrc link active")
+    zsh.add_argument("--replace-legacy-zsh", action="store_true", help="replace a differing legacy .zshrc after review")
     args = parser.parse_args()
     home = args.home.resolve(strict=True)
     if not home.is_dir():
@@ -239,6 +243,30 @@ def run():
             subprocess.run(command, check=True)
             desired = {str(path.relative_to(staged)): path for path in sorted(staged.rglob("*")) if path.is_file()}
             changes, links = plan(home, desired, previous, roots)
+            review_zsh = False
+            if ".zshrc" in links:
+                current = home / ".zshrc"
+                if args.keep_legacy_zsh:
+                    changes.remove(".zshrc")
+                    links.remove(".zshrc")
+                    del desired[".zshrc"]
+                    print("Keeping the legacy ~/.zshrc active.")
+                elif not args.replace_legacy_zsh and (
+                    not current.is_file() or not filecmp.cmp(current, desired[".zshrc"], shallow=False)
+                ):
+                    review_zsh = True
+                    source = REPO / "home/dot_zshrc"
+                    diff = shlex.join(["diff", "-u", str(current), str(source)])
+                    message = (
+                        "The legacy ~/.zshrc differs from the managed config or its target is missing.\n"
+                        f"Compare the files with this command.\n{diff}\n"
+                        "Use --apply --keep-legacy-zsh to migrate the other configs, "
+                        "or --apply --replace-legacy-zsh after reviewing the differences."
+                    )
+                    if args.apply:
+                        raise ValueError(message)
+                    print(message)
+                    print("Review the proposed changes below.")
             if not changes:
                 print("Managed files are up to date.")
             elif args.apply:
@@ -246,10 +274,13 @@ def run():
             else:
                 for name in changes:
                     action = "Back up legacy link" if name in links else ("Update" if exists(home / name) else "Install")
-                    if name in links and name in desired:
+                    if name == ".zshrc" and review_zsh:
+                        action = "Review before replacing legacy link"
+                    elif name in links and name in desired:
                         action += " and install"
                     print(f"{action}: ~/{name}")
-                print("Run with --apply to make these changes.")
+                if not review_zsh:
+                    print("Run with --apply to make these changes.")
 
 
 if __name__ == "__main__":

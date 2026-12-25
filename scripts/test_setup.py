@@ -128,10 +128,21 @@ class SetupTest(unittest.TestCase):
         self.assertTrue(conflict.is_symlink())
         conflict.unlink()
 
-        self.bootstrap()
+        preview = self.bootstrap()
+        self.assertIn("The legacy ~/.zshrc differs", preview.stdout)
+        self.assertIn("Review before replacing legacy link: ~/.zshrc", preview.stdout)
+        rejected = self.bootstrap("--apply", success=False)
+        self.assertIn("The legacy ~/.zshrc differs", rejected.stderr)
+        self.assertFalse((self.home / ".dotfiles-backups").exists())
         for name, target in links.items():
             self.assertEqual((self.home / name).readlink(), target)
-        self.bootstrap("--apply")
+        self.bootstrap("--apply", "--keep-legacy-zsh")
+        self.assertEqual((self.home / ".zshrc").readlink(), links[".zshrc"])
+        self.assertTrue((self.home / ".vimrc").is_file())
+        self.bootstrap("--rollback")
+        self.bootstrap("--apply", "--replace-legacy-zsh")
+        self.assertFalse((self.home / ".zshrc").is_symlink())
+        self.assertEqual(links[".zshrc"].read_text(), "# prior config\n")
         self.run_command("zsh", "-ic", '[[ "$DOTFILES_LOCAL_CHECK" == yes ]]')
         self.assertEqual((self.home / "dotfiles").readlink(), self.checkout)
         unexpected = self.home / ".config/nvim/unrelated"
