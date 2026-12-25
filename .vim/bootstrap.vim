@@ -42,3 +42,7 @@ set nowrap
 set ignorecase
 
 set mouse=a
+
+" Fix status bar highlighting due to default changes introduced in nvim 0.10
+highlight StatusLine gui=NONE cterm=NONE
+highlight StatusLineNC gui=NONE cterm=NONE

@@ -55,3 +55,6 @@ Plug 'rdolgushin/groovy.vim'
 
 " Code syntax checker
 Plug 'sheerun/vim-polyglot'
+
+" Fuzzy search
+Plug 'junegunn/fzf'
