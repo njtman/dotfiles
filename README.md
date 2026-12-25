@@ -4,7 +4,7 @@ macOS shell, editor, and terminal configuration. Homebrew Bundle installs the CL
 
 ## Set up macOS
 
-Install [Homebrew](https://brew.sh/) and clone this repository. From the checkout, run:
+Complete the fresh Mac prerequisites in the checklist below. From the checkout, run:
 
 ```sh
 ./bootstrap --packages
@@ -14,9 +14,14 @@ Install [Homebrew](https://brew.sh/) and clone this repository. From the checkou
 
 Package installation is a separate step and skips upgrades on reruns. The default invocation previews destinations, replacements, and conflicts. Apply writes regular files at the default macOS paths for Zsh, Vim, Neovim, tmux, and Alacritty. For an older checkout at another path, pass `--legacy-root "/path/to/old checkout"` when previewing and applying.
 
-Run `:PlugInstall` in Vim and Neovim to populate each editor's plugin directory, then restart to load the theme. Existing plugin checkouts in the old source tree remain available for rollback.
+### Manual setup checklist
 
-Oh My Zsh, Powerline fonts, Alacritty, and iTerm2 are optional. Use Alacritty 0.13 or later for TOML support. Import `iterm-profile.json` from iTerm2's profile settings if desired. The former setup notes used these optional macOS key-repeat preferences:
+- **Before bootstrap.** Install [Homebrew](https://brew.sh/) and clone this repository.
+- **After applying the dotfiles.** Run `:PlugInstall` in Neovim and restart it to load the theme. If you also use standalone Vim, run `:PlugInstall` there too. Each editor has its own plugin directory.
+- **Alacritty (optional).** Install the macOS app from the [Alacritty releases page](https://github.com/alacritty/alacritty/releases). Use version 0.13 or later for TOML support. The [Homebrew cask](https://formulae.brew.sh/cask/alacritty) is disabled. Bootstrap applies the Alacritty config.
+- **Shell extras (optional).** Install Oh My Zsh in `~/.oh-my-zsh` if you use it. Install a Powerline font if your prompt or tmux theme needs its glyphs.
+
+Existing plugin checkouts in the old source tree remain available for rollback. The former setup notes used these optional macOS key-repeat preferences:
 
 ```sh
 defaults write -g InitialKeyRepeat -int 12
