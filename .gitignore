@@ -1,4 +1,15 @@
 README.html
-.vim/plugged
-.vim/autoload/plug.vim
+.DS_Store
+*.swp
+*.swo
+*.old
+__pycache__/
+.zshrc.local
+.vimrc_local
+.profile_work
+.vim/plugged/
 .vim/.netrwhist
+/.tmux/
+/.tmux.conf
+/.vim/nvim
+/nvim

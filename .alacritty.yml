@@ -1,0 +1,23 @@
+window:
+  startup_mode: FullScreen
+font:
+  size: 20
+  offset:
+    x: 0
+    y: -0
+  normal:
+    family: SF Mono Powerline
+    style: Regular
+  bold:
+    family: SF Mono Powerline
+    style: Bold
+  italic:
+    family: SF Mono Powerline
+    style: Regular Italic
+  bold_italic:
+    family: SF Mono Powerline
+    style: Bold Italic
+selection:
+  save_to_clipboard: true
+scrolling:
+  history: 2000
