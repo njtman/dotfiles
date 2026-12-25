@@ -1,0 +1,19 @@
+name: Check dotfiles
+
+on: [push, pull_request]
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install and verify repeat package setup
+        run: |
+          ./bootstrap --packages
+          brew list --versions > "$RUNNER_TEMP/brew-before"
+          ./bootstrap --packages
+          brew list --versions > "$RUNNER_TEMP/brew-after"
+          diff -u "$RUNNER_TEMP/brew-before" "$RUNNER_TEMP/brew-after"
+      - run: scripts/check
