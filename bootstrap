@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+if [[ ${1:-} == --packages ]]; then
+    [[ $# == 1 ]] || { echo 'Use --packages on its own.' >&2; exit 2; }
+    if command -v brew >/dev/null; then
+        brew=$(command -v brew)
+    elif [[ -x /opt/homebrew/bin/brew ]]; then
+        brew=/opt/homebrew/bin/brew
+    elif [[ -x /usr/local/bin/brew ]]; then
+        brew=/usr/local/bin/brew
+    else
+        echo 'Install Homebrew from https://brew.sh first.' >&2
+        exit 1
+    fi
+    exec "$brew" bundle --no-upgrade --file="$repo/Brewfile"
+fi
+
+for prefix in /opt/homebrew /usr/local; do
+    if [[ -x "$prefix/bin/chezmoi" ]]; then
+        export PATH="$prefix/bin:$PATH"
+        break
+    fi
+done
+if ! command -v chezmoi >/dev/null; then
+    echo 'chezmoi is required. Run ./bootstrap --packages to install dependencies.' >&2
+    exit 1
+fi
+exec python3 "$repo/scripts/migrate.py" "$@"

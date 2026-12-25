@@ -1,0 +1,135 @@
+# ZSH config
+if ! command -v brew >/dev/null; then
+    for brew_path in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+        if [[ -x "$brew_path" ]]; then
+            eval "$("$brew_path" shellenv)"
+            break
+        fi
+    done
+    unset brew_path
+fi
+
+typeset -U path fpath
+path=("$HOME/.local/bin" $path)
+export ZSH="$HOME/.oh-my-zsh"
+ZSH_THEME="robbyrussell"
+[[ ! -r "$HOME/.iterm2_shell_integration.zsh" ]] || source "$HOME/.iterm2_shell_integration.zsh"
+export EDITOR="$(command -v nvim || command -v vim)"
+export VISUAL="$EDITOR"
+autoload -U +X bashcompinit && bashcompinit
+[[ ! -r "$ZSH/oh-my-zsh.sh" ]] || source "$ZSH/oh-my-zsh.sh"
+
+# vim
+command -v nvim >/dev/null && alias vim='nvim'
+alias e='vim'
+alias v='vim'
+
+# aliases
+## git
+alias gs='git status'
+alias gpp='git pull && git push'
+alias ga='git add'
+alias gap='git add -p'
+alias gch='git checkout'
+alias gc='git commit -v'
+alias gd='git diff'
+alias gcv='git commit --no-verify'
+alias gr='git reset --soft HEAD^'
+alias gl='git log -p'
+alias grc='git fetch && checkout --track'
+alias cdg='[ ! -z `git rev-parse --show-toplevel` ] && cd `git rev-parse --show-toplevel || pwd`'
+alias gpu='git push --set-upstream origin'
+alias glf='git log --follow -p --'
+alias gsa='git stash apply'
+alias gpt='git push --follow-tags'
+
+## folders
+alias ~p='cd ~/projects'
+alias ~kh='cd ~/projects/conferences/hashicorp'
+alias dotfiles='cd "${DOTFILES_CHECKOUT:-$HOME/dotfiles}"'
+alias dropbox='~/Dropbox'
+alias agendap='~/Dropbox/agenda/'
+alias ~m='cd ~/projects/personal'
+alias cjf='groovyc jenkinsfile && rm jenkinsfile\$_run*  && rm jenkinsfile\$_*.class'
+alias dh='screen ~/Library/Containers/com.docker.docker/Data/com.docker.driver.amd64-linux/tty'
+
+## tools
+alias chromenosec='/Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --disable-web-security --allow-file-access-from-files --user-data-dir'
+alias cjf='groovyc jenkinsfile && rm jenkinsfile\$_* && rm jenkinsfile.class'
+alias kb='kubectl'
+alias kbac='rm ~/.kube/*.cache'
+alias tf='terraform'
+alias dcc='docker-compose'
+alias adbp='adb shell \'pm list packages''
+alias getrsakey'ssh-keyscan'
+alias dh='screen ~/Library/Containers/com.docker.docker/Data/com.docker.driver.amd64-linux/tty'
+alias awscli='source ~/awscli/bin/activate'
+
+## unix
+alias t='take'
+alias rmd='rm -rf'
+alias ds='du -s'
+alias randompassword='date +%s | shasum -a256 | base64 | head -c 32 ; echo'
+
+## osx
+alias showhf='defaults write com.apple.finder AppleShowAllFiles YES'
+alias hidehf='defaults write com.apple.finder AppleShowAllFiles NO'
+alias provprofile='security cms -D -i'
+alias o='open ./'
+
+# functions
+function cgf() {
+    if [ "$1" != "" ]
+    then
+        groovyc "$1".groovy && rm "$1"\$_call* && rm "$1".class
+    fi
+}
+
+export NVM_DIR="$HOME/.nvm"
+[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
+
+function a()
+{
+    local year=$(date +%Y)
+    local month=$(date +%m)
+    local month_name=$(date +%B)
+    local day=$(date +%d)
+    local day_name=$(date +%A)
+    local agenda_template=$(cat <<MARKDOWN
+# ${day_name} ${month_name} ${day} ${year}
+
+## TODO
+
+## Waiting for
+
+## Meetings
+
+MARKDOWN
+)
+    echo $agenda_template
+    local agenda_path="${AGENDA_DIR:-$HOME/Dropbox/agenda}/${year}"
+    local file="${agenda_path}/${month}.${day}.md"
+    if [ ! -f "${file}" ]; then
+      echo ${agenda_template} > ${file}
+    fi
+    e "${file}"
+}
+
+if [[ -r "$HOME/.fzf.zsh" ]]; then
+    source "$HOME/.fzf.zsh"
+elif command -v fzf >/dev/null; then
+    source <(fzf --zsh)
+fi
+(( $+widgets[fzf-cd-widget] )) && bindkey "ç" fzf-cd-widget
+[[ ! -s "$NVM_DIR/bash_completion" ]] || source "$NVM_DIR/bash_completion"
+
+if [[ -r "$HOME/.local/share/zsh/site-functions/_sentry" ]]; then
+    fpath=("$HOME/.local/share/zsh/site-functions" $fpath)
+    if (( ! $+functions[compdef] )); then
+        autoload -Uz compinit
+        compinit
+    fi
+    compdef _sentry sentry
+fi
+
+[[ ! -r "$HOME/.zshrc.local" ]] || source "$HOME/.zshrc.local"

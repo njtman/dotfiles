@@ -1,0 +1,27 @@
+[window]
+startup_mode = "Fullscreen"
+
+[font]
+size = 20
+
+[font.normal]
+family = "SF Mono Powerline"
+style = "Regular"
+
+[font.bold]
+family = "SF Mono Powerline"
+style = "Bold"
+
+[font.italic]
+family = "SF Mono Powerline"
+style = "Regular Italic"
+
+[font.bold_italic]
+family = "SF Mono Powerline"
+style = "Bold Italic"
+
+[selection]
+save_to_clipboard = true
+
+[scrolling]
+history = 2000
