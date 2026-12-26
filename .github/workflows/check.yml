@@ -17,3 +17,18 @@ jobs:
           brew list --versions > "$RUNNER_TEMP/brew-after"
           diff -u "$RUNNER_TEMP/brew-before" "$RUNNER_TEMP/brew-after"
       - run: scripts/check
+
+  ubuntu:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - name: Install and verify repeat package setup
+        run: |
+          ./bootstrap --packages
+          dpkg-query -W > "$RUNNER_TEMP/apt-before"
+          sha256sum "$(command -v chezmoi)" > "$RUNNER_TEMP/chezmoi-before"
+          ./bootstrap --packages
+          dpkg-query -W > "$RUNNER_TEMP/apt-after"
+          diff -u "$RUNNER_TEMP/apt-before" "$RUNNER_TEMP/apt-after"
+          sha256sum --check "$RUNNER_TEMP/chezmoi-before"
+      - run: scripts/check
