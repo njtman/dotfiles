@@ -1,6 +1,6 @@
 # Dotfiles
 
-macOS shell, editor, and terminal configuration. Homebrew Bundle installs the CLI tools and chezmoi renders the files in `home/`.
+Shell, editor, and terminal configuration for macOS and Ubuntu 24.04. Chezmoi renders the files in `home/`.
 
 ## Set up macOS
 
@@ -36,6 +36,20 @@ To opt into a future work profile, add the line below to your private `~/.zshrc.
 [[ ! -r "$HOME/.profile_work" ]] || source "$HOME/.profile_work"
 ```
 
+## Set up Ubuntu 24.04
+
+Clone the repository and run these commands from the checkout.
+
+```sh
+./bootstrap --packages
+./bootstrap
+./bootstrap --apply
+```
+
+Package setup supports amd64 and arm64. The [Ubuntu package installer](scripts/install-ubuntu) lists the APT dependencies, including Zsh, Neovim, Vim, tmux, Python 3, and ShellCheck. It installs only missing packages. If chezmoi is missing, it verifies the SHA-256 checksum of the pinned v2.68.1 release and installs the binary in `/usr/local/bin`. Package setup uses `sudo` when run as a regular user. Run the preview and apply as the user who will use the dotfiles.
+
+Run `:PlugInstall` in Neovim and restart it to load the theme. Install Alacritty separately if you use it. For an isolated check of preview, apply, repeat apply, rollback, and config startup, run `scripts/check`.
+
 ## Migrate and roll back
 
 Apply recognizes configuration links from the old installer into this checkout or the explicit legacy checkout. It preserves the optional `~/dotfiles` checkout alias. It backs up the affected paths, including each legacy link, under `~/.dotfiles-backups/`. It stops on unexpected links or files and on edits to previously applied files. Review those paths before moving them aside or incorporating the edits into the managed configuration.
@@ -46,11 +60,11 @@ When a legacy `~/.zshrc` differs from the managed shell config, preview prints a
 ./bootstrap --rollback
 ```
 
-Rollback restores the most recent completed apply. It stops if affected paths have changed since apply. Backups contain private configuration. Keep the old checkout and nested tmux targets available while you may need to restore the links. Root-level legacy config files are retained for that purpose. `install.sh` forwards to the preview-first bootstrap. Package changes are managed separately with Homebrew.
+Rollback restores the most recent completed apply. It stops if affected paths have changed since apply. Backups contain private configuration. Keep the old checkout and nested tmux targets available while you may need to restore the links. Root-level legacy config files are retained for that purpose. `install.sh` forwards to the preview-first bootstrap. Use `./bootstrap --packages` to manage package installation separately.
 
 ## Validate
 
-Run `scripts/check` with the Brewfile tools available. It runs shell syntax checks and ShellCheck, then uses disposable homes to exercise preview, apply, rerun, conflict handling, rollback, and config startup. It parses the installed Alacritty TOML with Python 3.11 or later and uses the Alacritty CLI's migration dry run if available.
+Run `scripts/check` after package setup. It runs shell syntax checks and ShellCheck, then uses disposable homes to exercise preview, apply, rerun, conflict handling, rollback, and config startup. It parses the installed Alacritty TOML with Python 3.11 or later and uses the Alacritty CLI's migration dry run if available.
 
 To preview manually in an empty home:
 

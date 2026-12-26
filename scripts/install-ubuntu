@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# shellcheck source=/dev/null
+source /etc/os-release
+if [[ ${ID:-} != ubuntu || ${VERSION_ID:-} != 24.04 ]]; then
+    echo 'Linux package setup supports Ubuntu 24.04.' >&2
+    exit 1
+fi
+
+version=2.68.1
+architecture=$(dpkg --print-architecture)
+case "$architecture" in
+    amd64) checksum=3013e9d8d5eeab832b28bc87c8666efddecfc0fe9a1c6597368d940498022fe1 ;;
+    arm64) checksum=2196eca79d295e14eaf07cf691bdbc1fffa286d9ef7f2d70cd98ce0d7859b69f ;;
+    *) echo "Unsupported Ubuntu architecture: $architecture" >&2; exit 1 ;;
+esac
+
+as_root() {
+    if (( EUID == 0 )); then
+        "$@"
+    else
+        sudo "$@"
+    fi
+}
+
+packages=(ca-certificates curl git neovim python3 shellcheck tmux vim zsh)
+missing=()
+for package in "${packages[@]}"; do
+    status=$(dpkg-query -W -f='${Status}' "$package" 2>/dev/null) || status=
+    if [[ $status != 'install ok installed' && $status != 'hold ok installed' ]]; then
+        missing+=("$package")
+    fi
+done
+if (( ${#missing[@]} )); then
+    as_root apt-get update
+    as_root apt-get install -y --no-install-recommends --no-upgrade "${missing[@]}"
+fi
+
+if [[ -x /usr/local/bin/chezmoi ]] || command -v chezmoi >/dev/null; then
+    exit 0
+fi
+
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+archive="chezmoi_${version}_linux_${architecture}.tar.gz"
+cd -- "$scratch"
+curl --fail --silent --show-error --location --output "$archive" \
+    "https://github.com/twpayne/chezmoi/releases/download/v${version}/$archive"
+printf '%s  %s\n' "$checksum" "$archive" | sha256sum --check
+tar -xzf "$archive" chezmoi
+as_root install -m 0755 chezmoi /usr/local/bin/chezmoi

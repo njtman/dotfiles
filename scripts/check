@@ -5,6 +5,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 bash -n bootstrap
 bash -n install.sh
 bash -n scripts/check
+bash -n scripts/install-ubuntu
 zsh -n home/dot_zshrc
-shellcheck bootstrap install.sh scripts/check
+shellcheck bootstrap install.sh scripts/check scripts/install-ubuntu
 python3 -B -m unittest discover -s scripts -p 'test_*.py'
