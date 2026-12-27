@@ -21,7 +21,7 @@ Package installation is a separate step and skips upgrades on reruns. The defaul
 - **Alacritty (optional).** Install the macOS app from the [Alacritty releases page](https://github.com/alacritty/alacritty/releases). Use version 0.13 or later for TOML support. The [Homebrew cask](https://formulae.brew.sh/cask/alacritty) is disabled. Bootstrap applies the Alacritty config.
 - **Shell extras (optional).** Install Oh My Zsh in `~/.oh-my-zsh` if you use it. Install a Powerline font if your prompt or tmux theme needs its glyphs.
 
-Existing plugin checkouts in the old source tree remain available for rollback. The former setup notes used these optional macOS key-repeat preferences:
+The former setup notes used these optional macOS key-repeat preferences:
 
 ```sh
 defaults write -g InitialKeyRepeat -int 12
@@ -62,7 +62,9 @@ When a legacy `~/.zshrc` differs from the managed shell config, preview prints a
 ./bootstrap --rollback
 ```
 
-Rollback restores the most recent completed apply. It stops if affected paths have changed since apply. Backups contain private configuration. Keep the old checkout and nested tmux targets available while you may need to restore the links. Root-level legacy config files are retained for that purpose. `install.sh` forwards to the preview-first bootstrap. Use `./bootstrap --packages` to manage package installation separately.
+Rollback restores the most recent completed apply. It stops if affected paths have changed since apply or if restoring a saved symlink would leave it dangling. Backups contain private configuration.
+
+The legacy top-level files and `install.sh` have been retired. Use `./bootstrap` for setup. If you still have links into an old checkout, preview and apply from the current checkout with `--legacy-root "/path/to/old checkout"` as needed. If a rollback needs a removed target, restore it at the original path before retrying. The last tracked legacy files are available at commit `9c448dd`. For example, from the original checkout use `git restore --source=9c448dd -- .zshrc` to recover that target.
 
 ## Validate
 
