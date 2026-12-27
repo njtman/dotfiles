@@ -56,6 +56,7 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(diff.stdout, "")
         config = self.home / ".config"
         self.run_command("zsh", "-ic", '[[ -n "$EDITOR" ]] && alias gc >/dev/null')
+        self.run_command("zsh", "-f", "-c", 'PATH="$HOME/.local/bin:$PATH" mdpreview --help')
         self.run_command("vim", "-i", "NONE", "-es", "-u", str(self.home / ".vimrc"),
                          "+if !&number || !exists(':PlugInstall') || !empty(v:errmsg) | cquit | endif", "+qall!")
         self.run_command("nvim", "--headless", "-i", "NONE",
