@@ -75,6 +75,11 @@ scratch=$(mktemp -d)
 
 ## Agent discovery
 
+Codex and Claude Code are optional manual installs. Launch the CLI from the checkout and sign in when prompted. Keep credentials outside the repository.
+
+- **Codex CLI.** Install for macOS or Linux, then run `codex`. [Official setup instructions](https://developers.openai.com/codex/cli)
+- **Claude Code.** Install for macOS or Linux, then run `claude`. [Official setup instructions](https://code.claude.com/docs/en/setup#install-claude-code)
+
 - **Codex** reads root and scoped `AGENTS.md` files and discovers `review-dotfiles` through `.agents/skills/`.
 - **Claude Code** imports `AGENTS.md` through `CLAUDE.md`. Invoke `/review-dotfiles` from the project to use the skill exposed through `.claude/skills/`.
 - **Hermes** reads `AGENTS.md` when launched from the repository root. For Hermes versions with project skills, run `hermes skills trust` from the root to enable the skill in `.agents/skills/`. On older versions, open `skills/review-dotfiles/SKILL.md` directly.
