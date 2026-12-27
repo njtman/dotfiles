@@ -5,7 +5,7 @@ repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
 if [[ ${1:-} == --packages ]]; then
     [[ $# == 1 ]] || { echo 'Use --packages on its own.' >&2; exit 2; }
     if [[ $(uname -s) == Linux ]]; then
-        exec bash "$repo/scripts/install-ubuntu"
+        exec bash "$repo/scripts/install-apt"
     fi
     if command -v brew >/dev/null; then
         brew=$(command -v brew)

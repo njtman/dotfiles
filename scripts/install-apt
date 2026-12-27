@@ -3,17 +3,20 @@ set -euo pipefail
 
 # shellcheck source=/dev/null
 source /etc/os-release
-if [[ ${ID:-} != ubuntu || ${VERSION_ID:-} != 24.04 ]]; then
-    echo 'Linux package setup supports Ubuntu 24.04.' >&2
-    exit 1
-fi
+case "${ID:-}:${VERSION_ID:-}" in
+    ubuntu:24.04|debian:13|debian:13.*) ;;
+    *)
+        echo 'Linux package setup supports Ubuntu 24.04 and Debian 13.' >&2
+        exit 1
+        ;;
+esac
 
 version=2.68.1
 architecture=$(dpkg --print-architecture)
 case "$architecture" in
     amd64) checksum=3013e9d8d5eeab832b28bc87c8666efddecfc0fe9a1c6597368d940498022fe1 ;;
     arm64) checksum=2196eca79d295e14eaf07cf691bdbc1fffa286d9ef7f2d70cd98ce0d7859b69f ;;
-    *) echo "Unsupported Ubuntu architecture: $architecture" >&2; exit 1 ;;
+    *) echo "Unsupported Linux architecture: $architecture" >&2; exit 1 ;;
 esac
 
 as_root() {
