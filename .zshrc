@@ -38,11 +38,9 @@ alias ~p='cd ~/projects'
 alias ~kh='cd ~/projects/conferences/hashicorp'
 alias dotfiles='cd ~/projects/personal/dotfiles'
 alias ~m='cd ~/projects/personal'
-alias cjf='groovyc jenkinsfile && rm jenkinsfile\$_run*  && rm jenkinsfile\$_*.class'
-alias dh='screen ~/Library/Containers/com.docker.docker/Data/com.docker.driver.amd64-linux/tty'
 
 ## tools
-alias chromenosec='/Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --disable-web-security --allow-file-access-from-files --user-data-dir'
+alias chromenosec='/Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --disable-web-security --allow-file-access-from-files --user-data-dir="$HOME/.cache/chrome-local-dev"'
 alias cjf='groovyc jenkinsfile && rm jenkinsfile\$_* && rm jenkinsfile.class'
 alias kb='kubectl'
 alias kbac='rm ~/.kube/*.cache'
@@ -50,7 +48,6 @@ alias tf='terraform'
 alias dcc='docker-compose'
 alias adbp='adb shell \'pm list packages''
 alias getrsakey='ssh-keyscan'
-alias dh='screen ~/Library/Containers/com.docker.docker/Data/com.docker.driver.amd64-linux/tty'
 alias awscli='source ~/awscli/bin/activate'
 
 ## unix
