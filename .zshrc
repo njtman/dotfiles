@@ -49,7 +49,7 @@ alias kbac='rm ~/.kube/*.cache'
 alias tf='terraform'
 alias dcc='docker-compose'
 alias adbp='adb shell \'pm list packages''
-alias getrsakey'ssh-keyscan'
+alias getrsakey='ssh-keyscan'
 alias dh='screen ~/Library/Containers/com.docker.docker/Data/com.docker.driver.amd64-linux/tty'
 alias awscli='source ~/awscli/bin/activate'
 
