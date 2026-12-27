@@ -1,6 +1,6 @@
 # Dotfiles
 
-This is a macOS dotfiles repository. Edit the chezmoi source in `home/` and keep packages in `Brewfile`. Read `home/AGENTS.md` before changing the managed files. Legacy configs at the repository root remain available for existing symlink installations and rollback.
+This is a macOS and Linux dotfiles repository. Edit the chezmoi source in `home/` and read `home/AGENTS.md` before changing the managed files. Keep macOS packages in `Brewfile` and Ubuntu and Debian packages in `scripts/install-apt`.
 
 Run `scripts/check` from the repository root. It validates files and exercises setup in a temporary home. Use `./bootstrap --home "$scratch"` for a preview against an existing temporary directory.
 

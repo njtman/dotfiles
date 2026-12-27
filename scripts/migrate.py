@@ -125,6 +125,9 @@ def rollback(home, backup):
     for name in changes:
         check_parents(home, name)
         path = home / name
+        old = backup / "before" / name
+        if old.is_symlink() and not (path.parent / os.readlink(old)).exists():
+            raise ValueError(f"Restore the legacy symlink target before rolling back: {path}")
         expected = backup / "after" / name
         if expected.is_file():
             matches = same_file(path, expected)

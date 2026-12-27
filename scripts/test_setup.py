@@ -115,6 +115,8 @@ class SetupTest(unittest.TestCase):
             ".alacritty.yml": self.home / "dotfiles/.alacritty.yml",
         }
         for name, target in links.items():
+            if not target.exists():
+                target.touch()
             (self.home / name).symlink_to(target)
 
         conflict = self.home / ".vimrc"
@@ -150,6 +152,13 @@ class SetupTest(unittest.TestCase):
         self.bootstrap("--rollback", success=False)
         self.assertEqual(unexpected.read_text(), "keep")
         unexpected.unlink()
+        target = links[".alacritty.yml"]
+        target.unlink()
+        rejected = self.bootstrap("--rollback", success=False)
+        self.assertIn("Restore the legacy symlink target before rolling back", rejected.stderr)
+        self.assertFalse((self.home / ".zshrc").is_symlink())
+        self.assertTrue((self.home / ".config/alacritty/alacritty.toml").is_file())
+        target.touch()
         self.bootstrap("--rollback")
         for name, target in links.items():
             self.assertEqual((self.home / name).readlink(), target)
