@@ -1,6 +1,6 @@
 # Dotfiles
 
-Shell, editor, and terminal configuration for macOS and Ubuntu 24.04. Chezmoi renders the files in `home/`.
+Shell, editor, and terminal configuration for macOS, Ubuntu 24.04, and Debian 13. Chezmoi renders the files in `home/`.
 
 ## Set up macOS
 
@@ -36,7 +36,7 @@ To opt into a future work profile, add the line below to your private `~/.zshrc.
 [[ ! -r "$HOME/.profile_work" ]] || source "$HOME/.profile_work"
 ```
 
-## Set up Ubuntu 24.04
+## Set up Ubuntu 24.04 or Debian 13
 
 Clone the repository and run these commands from the checkout.
 
@@ -46,9 +46,11 @@ Clone the repository and run these commands from the checkout.
 ./bootstrap --apply
 ```
 
-Package setup supports amd64 and arm64. The [Ubuntu package installer](scripts/install-ubuntu) lists the APT dependencies, including Zsh, Neovim, Vim, tmux, Python 3, and ShellCheck. It installs only missing packages. If chezmoi is missing, it verifies the SHA-256 checksum of the pinned v2.68.1 release and installs the binary in `/usr/local/bin`. Package setup uses `sudo` when run as a regular user. Run the preview and apply as the user who will use the dotfiles.
+Package setup supports amd64 and arm64. The [APT package installer](scripts/install-apt) lists the APT dependencies, including Zsh, Neovim, Vim, tmux, Python 3, and ShellCheck. It installs only missing packages. If chezmoi is missing, it verifies the SHA-256 checksum of the pinned v2.68.1 release and installs the binary in `/usr/local/bin`. Package setup uses `sudo` when run as a regular user. Run the preview and apply as the user who will use the dotfiles.
 
 Run `:PlugInstall` in Neovim and restart it to load the theme. Install Alacritty separately if you use it. For an isolated check of preview, apply, repeat apply, rollback, and config startup, run `scripts/check`.
+
+In a fresh Debian 13 Hermes sandbox, run `./bootstrap --packages` and `scripts/check` from the checkout. Use a sandbox where package installation is allowed. The installer reuses any existing chezmoi and installs missing dependencies such as Vim and Neovim.
 
 ## Migrate and roll back
 
