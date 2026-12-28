@@ -52,6 +52,29 @@ Run `:PlugInstall` in Neovim and restart it to load the theme. Install Alacritty
 
 In a fresh Debian 13 Hermes sandbox, run `./bootstrap --packages` and `scripts/check` from the checkout. Use a sandbox where package installation is allowed. The installer reuses any existing chezmoi and installs missing dependencies such as Vim and Neovim.
 
+## Preview Markdown in Chrome
+
+`mdpreview` opens a local, GitHub-inspired preview on macOS. It uses Python 3, Pandoc, and Google Chrome. Install Chrome separately. Use the macOS setup above to install the Brewfile dependencies and apply the executable to `~/.local/bin/mdpreview`.
+
+From the Codex CLI prompt, type `!mdpreview` for the current directory's `PLAN.md`, or `!mdpreview README.md` for another file. From a terminal, use the same command without the leading `!`.
+
+```sh
+mdpreview
+mdpreview 'docs/Architecture notes.md'
+mdpreview --no-watch PLAN.md
+mdpreview --help
+```
+
+Live previews refresh in the existing tab when you save, including when an editor replaces the file. They keep your scroll position and show the last good render if a file is temporarily unreadable. Each document can have its own tab. Repeating the command for an active preview reuses its session. The worker listens on an ephemeral localhost port and exits after about three minutes without browser activity. Close the tab when finished. If Chrome suspends a background tab and it disconnects, rerun the command to reopen it.
+
+`--no-watch` opens a static snapshot with no server. Snapshots and live session records are stored in the private `mdpreview-<uid>` directory under the system temporary directory (normally `$TMPDIR` on macOS). Old snapshots are pruned on a later invocation after 24 hours. The source and checkout are untouched.
+
+Rendering works offline. Local PNG, JPEG, GIF, WebP, and AVIF images up to 8 MiB can be embedded from the document's directory and its subdirectories. Heading anchors and manually clicked web links work. HTML, remote images, and cross-file relative links are filtered.
+
+In Vim or Neovim, press `<Space>r` in normal mode to preview the current Markdown file. Save your edits to refresh the preview.
+
+If Codex cannot find `mdpreview`, confirm `command -v mdpreview` works in the shell that starts Codex, then restart Codex so it inherits the PATH. If your session blocks the localhost listener, run the live preview from a regular terminal or use `!mdpreview --no-watch` if the session permits Chrome launches.
+
 ## Migrate and roll back
 
 Apply recognizes configuration links from the old installer into this checkout or the explicit legacy checkout. It preserves the optional `~/dotfiles` checkout alias. It backs up the affected paths, including each legacy link, under `~/.dotfiles-backups/`. It stops on unexpected links or files and on edits to previously applied files. Review those paths before moving them aside or incorporating the edits into the managed configuration.

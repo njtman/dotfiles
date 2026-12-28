@@ -1,0 +1,488 @@
+#!/usr/bin/env python3
+"""Open a private, optionally live Markdown preview in Google Chrome."""
+
+import argparse
+import base64
+import fcntl
+import hashlib
+import html
+from html.parser import HTMLParser
+from http.server import BaseHTTPRequestHandler
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import select
+import shutil
+from socketserver import ThreadingTCPServer
+import stat
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from urllib.error import URLError
+from urllib.parse import unquote, urlsplit
+from urllib.request import ProxyHandler, build_opener
+
+IDLE_SECONDS = 180
+OPEN_GRACE = 15
+CHROME_BUNDLE = 'com.google.Chrome'
+RENDER_TIMEOUT = 15
+SNAPSHOT_AGE = 86400
+IMAGE_LIMIT = 8 * 1024 * 1024
+IMAGE_TYPES = {".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg", ".gif": "gif",
+               ".webp": "webp", ".avif": "avif"}
+VOID = {"br", "hr", "img", "input", "col"}
+TAGS = VOID | set("a b blockquote caption code colgroup dd del div dl dt em h1 h2 h3 h4 h5 h6 i kbd li ol p pre s section small span strong sub sup table tbody td th thead tfoot tr ul".split())
+CSS = """
+:root { color-scheme: light dark; --bg:#fff; --fg:#1f2328; --muted:#59636e;
+  --line:#d1d9e0; --panel:#f6f8fa; --link:#0969da; --keyword:#8250df; --string:#0a3069; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#0d1117; --fg:#e6edf3; --muted:#9da7b3; --line:#30363d;
+    --panel:#161b22; --link:#58a6ff; --keyword:#d2a8ff; --string:#a5d6ff; }
+}
+* { box-sizing:border-box; }
+body { margin:0; color:var(--fg); background:var(--bg); font:16px/1.65 -apple-system,BlinkMacSystemFont,system-ui,sans-serif; }
+main, #notice { max-width:960px; margin:auto; padding:clamp(20px,5vw,60px); overflow-wrap:anywhere; }
+#notice { color:var(--muted); padding-block:12px 0; }
+#notice:empty { display:none; }
+main > :first-child { margin-top:0; }
+h1,h2,h3,h4,h5,h6 { line-height:1.25; margin:1.55em 0 .65em; }
+h1 { font-size:2em; } h2 { font-size:1.5em; } h3 { font-size:1.25em; } h4 { font-size:1em; }
+h1,h2 { border-bottom:1px solid var(--line); padding-bottom:.3em; }
+p,ul,ol,table,blockquote,pre { margin:0 0 1em; }
+li + li { margin-top:.25em; } li > p { margin-bottom:.4em; }
+li > ul,li > ol { margin-bottom:0; }
+a { color:var(--link); text-underline-offset:.16em; }
+blockquote { color:var(--muted); border-left:4px solid var(--line); padding:0 1em; }
+blockquote > :last-child { margin-bottom:0; }
+hr { border:0; border-top:1px solid var(--line); margin:1.6em 0; }
+img { max-width:100%; height:auto; } input[type=checkbox] { margin-inline:0 .55em; }
+.task-list { list-style:none; padding-left:1.35em; }
+code { font: .875em/1.55 ui-monospace,SFMono-Regular,Menlo,monospace; background:var(--panel); padding:.16em .38em; border-radius:5px; }
+pre { overflow:auto; background:var(--panel); padding:1em; border-radius:8px; overflow-wrap:normal; }
+pre code { padding:0; background:none; }
+code .kw,code .cf,code .dt,code .pp { color:var(--keyword); font-weight:600; }
+code .st,code .ch,code .ss,code .vs { color:var(--string); }
+code .dv,code .fl,code .fu,code .bu,code .op { color:var(--link); }
+code .co,code .do,code .an { color:var(--muted); font-style:italic; }
+table { display:block; width:max-content; max-width:100%; overflow-x:auto; border-collapse:collapse; overflow-wrap:normal; }
+th,td { padding:.35em .85em; border:1px solid var(--line); }
+tr:nth-child(even) { background:var(--panel); }
+"""
+SCRIPT = """
+const main = document.querySelector('main');
+const notice = document.querySelector('#notice');
+let version = Number(main.dataset.version), timer, busy = false;
+async function refresh() {
+  if (busy) return;
+  busy = true;
+  try {
+    const response = await fetch('update?v=' + encodeURIComponent(version), {cache:'no-store'});
+    if (!response.ok) throw Error();
+    const update = await response.json();
+    if (update.version !== version) {
+      const x = scrollX, y = scrollY;
+      main.innerHTML = update.html;
+      version = update.version;
+      scrollTo(x, y);
+    }
+    notice.textContent = update.error || '';
+  } catch {
+    notice.textContent = 'Live preview disconnected. Run mdpreview again to reopen it.';
+  } finally {
+    busy = false;
+    timer = setTimeout(refresh, document.hidden ? 10000 : 1000);
+  }
+}
+function wake() { clearTimeout(timer); refresh(); }
+window.addEventListener('pageshow', wake);
+document.addEventListener('visibilitychange', wake);
+window.addEventListener('pagehide', () => navigator.sendBeacon('closed'));
+"""
+
+
+def local_image(source, url):
+    try:
+        parts = urlsplit(url)
+        relative = Path(unquote(parts.path))
+        mime = IMAGE_TYPES.get(relative.suffix.lower())
+        if parts.scheme or parts.netloc or relative.is_absolute() or not mime:
+            return None
+        image = (source.parent / relative).resolve(strict=True)
+        if (not image.is_relative_to(source.parent)
+                or any(part.startswith('.') for part in image.relative_to(source.parent).parts)
+                or not image.is_file()):
+            return None
+        with image.open('rb') as file:
+            data = file.read(IMAGE_LIMIT + 1)
+        if len(data) <= IMAGE_LIMIT:
+            encoded = base64.b64encode(data).decode('ascii')
+            return f'data:image/{mime};base64,{encoded}'
+    except (OSError, ValueError, RuntimeError):
+        pass
+    return None
+
+
+class PreviewHTML(HTMLParser):
+    """Keep Pandoc's document markup and only explicit safe attributes."""
+
+    def __init__(self, source):
+        super().__init__()
+        self.source = source
+        self.output = []
+        self.images = {}
+
+    def handle_data(self, data):
+        self.output.append(html.escape(data, quote=False))
+
+    def handle_endtag(self, tag):
+        if tag in TAGS - VOID:
+            self.output.append(f'</{tag}>')
+
+    def handle_starttag(self, tag, attributes):
+        if tag not in TAGS:
+            return
+        attrs = dict(attributes)
+        safe = {key: attrs[key] for key in ('id', 'class', 'title') if attrs.get(key)}
+        if tag == 'img':
+            url = attrs.get('src') or ''
+            if url not in self.images:
+                self.images[url] = local_image(self.source, url)
+            image = self.images[url]
+            if not image:
+                self.handle_data(attrs.get('alt') or '')
+                return
+            safe.update(src=image, alt=attrs.get('alt') or '')
+        elif tag == 'a':
+            target = attrs.get('href') or ''
+            if target.startswith('#') or re.match(r'^(https?://|mailto:)', target, re.I):
+                safe.update(href=target, rel='noreferrer noopener')
+        elif tag == 'input':
+            if attrs.get('type') != 'checkbox':
+                return
+            safe.update(type='checkbox', disabled='disabled')
+            if 'checked' in attrs:
+                safe['checked'] = 'checked'
+        elif tag in ('ol', 'td', 'th'):
+            for key in ('start', 'rowspan', 'colspan'):
+                if re.fullmatch(r'[0-9]{1,6}', attrs.get(key) or ''):
+                    safe[key] = attrs[key]
+            if tag in ('td', 'th'):
+                alignment = re.fullmatch(r'text-align:\s*(left|right|center);?', attrs.get('style') or '')
+                if alignment:
+                    safe['style'] = f'text-align:{alignment[1]}'
+        markup = ''.join(f' {key}="{html.escape(value, quote=True)}"' for key, value in safe.items())
+        self.output.append(f'<{tag}{markup}>')
+
+
+def pandoc_path():
+    for executable in (shutil.which('pandoc'), '/opt/homebrew/bin/pandoc', '/usr/local/bin/pandoc'):
+        if executable and os.access(executable, os.X_OK):
+            return executable
+    raise ValueError('Pandoc is required. Install it with brew install pandoc or ./bootstrap --packages.')
+
+
+def render(source, pandoc):
+    if not source.is_file():
+        raise ValueError(f'Markdown file not found: {source}')
+    data = source.read_bytes()
+    if b'\x00' in data:
+        raise ValueError('Expected a UTF-8 Markdown text file.')
+    data.decode('utf-8-sig')
+    result = subprocess.run(
+        [pandoc, '--sandbox', '--from=gfm-raw_html', '--to=html5', '--highlight-style=pygments'],
+        input=data, capture_output=True, timeout=RENDER_TIMEOUT,
+    )
+    if result.returncode:
+        raise ValueError(f'Pandoc could not render the document (exit {result.returncode}).')
+    parser = PreviewHTML(source)
+    parser.feed(result.stdout.decode('utf-8'))
+    parser.close()
+    return ''.join(parser.output)
+
+
+def policy(live):
+    script_hash = base64.b64encode(hashlib.sha256(SCRIPT.encode()).digest()).decode()
+    scripts = f"script-src 'sha256-{script_hash}'; connect-src 'self'; " if live else ''
+    return ("default-src 'none'; style-src 'unsafe-inline'; img-src data:; " + scripts
+            + "base-uri 'none'; form-action 'none'")
+
+
+def page(source, content, version=None):
+    live = version is not None
+    script = f'<script>{SCRIPT}</script>' if live else ''
+    notice = '<p id="notice" role="status"></p>' if live else ''
+    return f'''<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{policy(live)}">
+<meta http-equiv="x-dns-prefetch-control" content="off">
+<meta name="referrer" content="no-referrer">
+<title>{html.escape(source.name)}</title><style>{CSS}</style></head>
+<body>{notice}<main data-version="{version or 0}">{content}</main>{script}</body></html>'''
+
+
+def signature(source):
+    info = source.stat()
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
+
+
+class Document:
+    def __init__(self, source, pandoc):
+        self.source, self.pandoc = source, pandoc
+        self.seen = signature(source)
+        self.content = render(source, pandoc)
+        self.version = 1
+        self.error = None
+        self.pending = None
+        self.last_seen = time.monotonic()
+        self.open_until = self.last_seen + OPEN_GRACE
+        self.render_lock = threading.Lock()
+
+    def update(self):
+        self.last_seen = time.monotonic()
+        with self.render_lock:
+            self.refresh()
+            return self.version, self.error, self.content
+
+    def refresh(self):
+        now = time.monotonic()
+        try:
+            try:
+                current = signature(self.source)
+            except FileNotFoundError:
+                current = None
+            if current == self.seen:
+                self.pending = None
+            elif not self.pending or current != self.pending[0]:
+                self.pending = (current, now)
+            elif now - self.pending[1] >= 0.3:
+                self.seen = current
+                self.pending = None
+                self.content = render(self.source, self.pandoc)
+                self.version += 1
+                self.error = None
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            self.error = 'Waiting for a readable Markdown file. Showing the last successful render.'
+
+
+class PreviewHandler(BaseHTTPRequestHandler):
+    def log_message(self, *_args):
+        pass
+
+    def setup(self):
+        self.request.settimeout(3)
+        super().setup()
+
+    def reply(self, status, body=b'', kind='text/plain; charset=utf-8'):
+        self.send_response(status)
+        self.send_header('Content-Type', kind)
+        self.send_header('Content-Length', str(len(body)))
+        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Referrer-Policy', 'no-referrer')
+        self.send_header('X-Content-Type-Options', 'nosniff')
+        self.send_header('X-DNS-Prefetch-Control', 'off')
+        self.send_header('X-Frame-Options', 'DENY')
+        self.end_headers()
+        if body:
+            self.wfile.write(body)
+
+    def route(self):
+        host = f'127.0.0.1:{self.server.server_address[1]}'
+        if self.headers.get('Host') != host:
+            return None
+        path, _, query = self.path.partition('?')
+        prefix = f'/{self.server.token}/'
+        return (path[len(prefix):], query) if path.startswith(prefix) else (None, '')
+
+    def do_GET(self):
+        route, query = self.route() or (None, '')
+        doc = self.server.document
+        if route == '':
+            doc.last_seen = time.monotonic()
+            doc.open_until = doc.last_seen + OPEN_GRACE
+            self.reply(200, page(doc.source, doc.content, doc.version).encode(), 'text/html; charset=utf-8')
+        elif route == 'update':
+            version, error, content = doc.update()
+            result = {'version': version, 'error': error}
+            if query != f'v={version}':
+                result['html'] = content
+            self.reply(200, json.dumps(result).encode(), 'application/json')
+        elif route == 'activate':
+            now = time.monotonic()
+            recent = now < doc.open_until or now - doc.last_seen < 75
+            if not recent:
+                doc.open_until = now + OPEN_GRACE
+            self.reply(200, b'active' if recent else b'open')
+        else:
+            self.reply(404)
+
+    def do_POST(self):
+        if self.route() == ('closed', ''):
+            self.server.document.open_until = 0
+            self.server.document.last_seen = time.monotonic() - 80
+            self.reply(204)
+        else:
+            self.reply(404)
+
+
+def runtime_directory():
+    directory = Path(tempfile.gettempdir()) / f'mdpreview-{os.getuid()}'
+    directory.mkdir(mode=0o700, exist_ok=True)
+    info = directory.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise ValueError(f'Expected a private temporary directory: {directory}')
+    return directory
+
+
+def serve(source, state):
+    try:
+        # HTTPServer resolves its bound address. A numeric loopback needs no DNS.
+        server = ThreadingTCPServer(('127.0.0.1', 0), PreviewHandler)
+    except PermissionError:
+        raise ValueError('Localhost is blocked. Try --no-watch or run mdpreview from your terminal.') from None
+    with server:
+        server.daemon_threads = True
+        server.document = Document(source, pandoc_path())
+        server.token = secrets.token_urlsafe(24)
+        url = f'http://127.0.0.1:{server.server_address[1]}/{server.token}/'
+        print(url, flush=True)
+        # Signal readiness, then close the only inherited pipe.
+        with open(os.devnull, 'w') as sink:
+            os.dup2(sink.fileno(), sys.stdout.fileno())
+        server.timeout = 1
+        try:
+            while time.monotonic() - server.document.last_seen < IDLE_SECONDS:
+                server.handle_request()
+        finally:
+            with (state.parent / 'lock').open('a') as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                if state.exists() and state.read_text() == url:
+                    state.unlink()
+
+
+def open_chrome(url):
+    result = subprocess.run(['/usr/bin/open', '-b', CHROME_BUNDLE, '-u', url],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
+    if result.returncode:
+        raise ValueError('Could not open Google Chrome. Verify that Google Chrome is installed.')
+
+
+def chrome_is_closed():
+    # Query Launch Services without sending Apple events to Chrome or launching it.
+    script = ('ObjC.import("AppKit"); '
+              f'Number($.NSRunningApplication.runningApplicationsWithBundleIdentifier("{CHROME_BUNDLE}").count) === 0')
+    try:
+        result = subprocess.run(['/usr/bin/osascript', '-l', 'JavaScript', '-e', script],
+                                capture_output=True, text=True, timeout=3)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return result.returncode == 0 and result.stdout.strip() == 'true'
+
+
+def prune_snapshots(directory):
+    cutoff = time.time() - SNAPSHOT_AGE
+    for old in directory.glob('snapshot-*.html'):
+        try:
+            if old.stat().st_mtime < cutoff:
+                old.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def snapshot(source, directory):
+    document = page(source, render(source, pandoc_path()))
+    with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', dir=directory,
+                                     prefix='snapshot-', suffix='.html', delete=False) as file:
+        file.write(document)
+    path = Path(file.name)
+    try:
+        open_chrome(path.as_uri())
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        path.unlink(missing_ok=True)
+        raise
+
+
+def start_worker(source, state):
+    worker = subprocess.Popen(
+        [sys.executable, str(Path(__file__).resolve()), '--_serve', str(source), str(state)],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        text=True, start_new_session=True,
+    )
+    try:
+        with worker.stdout:
+            if not select.select([worker.stdout], [], [], RENDER_TIMEOUT + 3)[0]:
+                raise ValueError('Timed out starting the live preview.')
+            message = worker.stdout.readline().strip()
+            if not message.startswith('http://127.0.0.1:'):
+                raise ValueError(message or 'Could not start the live preview.')
+    except (OSError, ValueError):
+        worker.kill()
+        worker.wait()
+        raise
+    return message, worker
+
+
+def live_preview(source, directory):
+    state = directory / hashlib.sha256(os.fsencode(source)).hexdigest()
+    with (directory / 'lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if state.exists():
+            url = state.read_text()
+            if re.fullmatch(r'http://127\.0\.0\.1:[0-9]+/[A-Za-z0-9_-]+/', url):
+                try:
+                    with build_opener(ProxyHandler({})).open(url + 'activate', timeout=1) as response:
+                        status = response.read()
+                except URLError:
+                    pass
+                else:
+                    # Quitting Chrome can skip the tab's final notification.
+                    if status == b'open' or chrome_is_closed():
+                        open_chrome(url)
+                    return
+        url, worker = start_worker(source, state)
+        try:
+            state.write_text(url)
+            open_chrome(url)
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            worker.terminate()
+            worker.wait()
+            state.unlink(missing_ok=True)
+            raise
+
+
+def main(argv):
+    if len(argv) == 3 and argv[0] == '--_serve':
+        try:
+            serve(Path(argv[1]), Path(argv[2]))
+            return 0
+        except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+            print(f'{error!s}'.replace('\n', ' '), flush=True)
+            return 1
+    parser = argparse.ArgumentParser(prog='mdpreview', description='Open Markdown in Chrome and refresh it as you edit.')
+    parser.add_argument('--no-watch', action='store_true', help='open a static snapshot without a server')
+    parser.add_argument('file', default='PLAN.md', nargs='?', help='Markdown file (default: PLAN.md)')
+    args = parser.parse_args(argv)
+    try:
+        source = Path(args.file).expanduser().resolve()
+        if not source.is_file():
+            raise ValueError(f'Markdown file not found: {source}')
+        if sys.platform != 'darwin':
+            raise ValueError('Opening Chrome with mdpreview requires macOS.')
+        directory = runtime_directory()
+        prune_snapshots(directory)
+        if args.no_watch:
+            snapshot(source, directory)
+        else:
+            live_preview(source, directory)
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+        print(f'mdpreview: {error}', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
