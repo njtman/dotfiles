@@ -1,6 +1,6 @@
 # Dotfiles
 
-Shell, editor, and terminal configuration for macOS, Ubuntu 24.04, and Debian 13. Chezmoi renders the files in `home/`.
+Shell, editor, terminal, Git and agent configuration for macOS, Ubuntu 24.04, and Debian 13. Chezmoi renders the files in `home/`.
 
 ## Set up macOS
 
@@ -106,6 +106,42 @@ Codex and Claude Code are optional manual installs. Launch the CLI from the chec
 
 - **Codex CLI.** Install for macOS or Linux, then run `codex`. [Official setup instructions](https://developers.openai.com/codex/cli)
 - **Claude Code.** Install for macOS or Linux, then run `claude`. [Official setup instructions](https://code.claude.com/docs/en/setup#install-claude-code)
+
+### Personal defaults across projects
+
+Use the setup above on a trusted, permanent checkout. Preview with `./bootstrap`, then run `./bootstrap --apply` when ready. The installer refuses conflicting files, directories and unexpected links. Review and reconcile them manually before retrying. It leaves other skills, agent settings and `~/.gitconfig` alone.
+
+| Local client | Personal instructions | Personal skill links | Explicit invocation |
+| --- | --- | --- | --- |
+| [Codex](https://developers.openai.com/codex/guides/agents-md/) | `~/.codex/AGENTS.md` | [`~/.agents/skills/`](https://developers.openai.com/codex/skills/) | `$repo-setup`, `$repo-maintenance` |
+| [Claude Code](https://code.claude.com/docs/en/memory) | `~/.claude/CLAUDE.md` | [`~/.claude/skills/`](https://code.claude.com/docs/en/skills) | `/repo-setup`, `/repo-maintenance` |
+
+Both instruction links point to [one file](agents/AGENTS.md). Each client gets individual directory links to [repo-setup](skills/repo-setup/SKILL.md) and [repo-maintenance](skills/repo-maintenance/SKILL.md). These paths assume default client homes. A Codex global AGENTS.override.md takes precedence. Codex layers project instructions down to the working directory. Claude loads personal and applicable project memory together. Use local project guidance for project-specific decisions. Only commit instructions useful to contributors.
+
+Start a fresh session in an unrelated project. Ask “Which global instructions loaded, and what is my merge preference?” Expect squash merging. Check both names in Codex CLI with `/skills` or the `$` picker. In Claude Code check `/memory` and type `/repo-` to see completions. Both can match skill descriptions automatically. Try “Plan how to bring this repository in line with my standards” or “The PR merged. What branches can we delete? Inspect only.”
+
+For GitHub operations install [GitHub CLI](https://cli.github.com/) separately and authenticate with `gh auth login`. From the target checkout, preview the current repo or supply one owner/repo. Confirm host and target before an authorized apply.
+
+```sh
+configure="$HOME/.agents/skills/repo-setup/scripts/configure-repo.sh"
+"$configure" --dry-run
+"$configure" OWNER/REPO
+"$configure" --apply OWNER/REPO
+```
+
+For every new public or private GitHub repository, repo-setup confirms visibility, enables squash merging and automatic head deletion, and disables merge commits and rebase merging. The utility applies the same four settings to any explicitly targeted existing repository after authorization. Installation leaves GitHub untouched.
+
+**Personal approval is required for each merge.** Agents must present the PR, commit and checks, wait for your explicit approval in the conversation, then squash only the approved revision. New commits require renewed approval.
+
+For GitHub enforcement, follow the [setup skill](skills/repo-setup/SKILL.md) to review access and restrict default branch updates to the maintainer through PRs, especially on public projects. The utility leaves rulesets untouched. [GitHub disallows self-approval](https://docs.github.com/en/pull-requests/how-tos/review-pull-requests/approving-a-pull-request-with-required-reviews), so a mandatory approving review can block solo PRs. GitHub cannot distinguish you from automation using your credentials. Keep merge-capable credentials outside agent access if you want a human-only merge button.
+
+Git reads `~/.config/git/config` before `~/.gitconfig` with default XDG paths. Fetch prunes stale tracking refs, pull requires fast-forward and new repos start on main. Later personal and project settings take precedence. Check effective values with `git config --show-origin --get-regexp '^(fetch.prune|pull.ff|init.defaultbranch)$'`.
+
+Updates to the linked files take effect from the checkout in new sessions. Review incoming changes before updating. Preview and reapply for Git config, moved checkouts or link changes. To remove only agent integration, inspect the six links with `ls -l` and unlink only those pointing here, without trailing slashes. Remove the Git config only if unchanged and installed by bootstrap. Future applies restore missing paths. For full rollback see the migration instructions above.
+
+To add another client, verify its personal paths and link or import support. Mirror the relevant `home/dot_claude/` templates using the same targets and extend the disposable installation test. Keep [Agent Skills](https://agentskills.io/specification) scripts relative to their skill directory.
+
+### Working on these dotfiles
 
 - **Codex** reads root and scoped `AGENTS.md` files and discovers `review-dotfiles` through `.agents/skills/`.
 - **Claude Code** imports `AGENTS.md` through `CLAUDE.md`. Invoke `/review-dotfiles` from the project to use the skill exposed through `.claude/skills/`.

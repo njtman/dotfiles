@@ -6,5 +6,9 @@ bash -n bootstrap
 bash -n scripts/check
 bash -n scripts/install-apt
 zsh -n home/dot_zshrc
-shellcheck bootstrap scripts/check scripts/install-apt
+helpers=(skills/repo-*/scripts/*.sh)
+for helper in "${helpers[@]}"; do
+    bash -n "$helper"
+done
+shellcheck bootstrap scripts/check scripts/install-apt "${helpers[@]}"
 python3 -B -m unittest discover -s scripts -p 'test_*.py'

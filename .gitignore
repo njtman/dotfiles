@@ -13,3 +13,4 @@ __pycache__/
 /.tmux.conf
 /.vim/nvim
 /nvim
+/nvim.log
