@@ -31,10 +31,10 @@ def exists(path):
 
 
 def same_file(first, second):
+    if first.is_symlink() or second.is_symlink():
+        return first.is_symlink() and second.is_symlink() and os.readlink(first) == os.readlink(second)
     return (
-        not first.is_symlink()
-        and not second.is_symlink()
-        and first.is_file()
+        first.is_file()
         and second.is_file()
         and stat.S_IMODE(first.stat().st_mode) == stat.S_IMODE(second.stat().st_mode)
         and filecmp.cmp(first, second, shallow=False)
@@ -129,7 +129,7 @@ def rollback(home, backup):
         if old.is_symlink() and not (path.parent / os.readlink(old)).exists():
             raise ValueError(f"Restore the legacy symlink target before rolling back: {path}")
         expected = backup / "after" / name
-        if expected.is_file():
+        if expected.is_symlink() or expected.is_file():
             matches = same_file(path, expected)
         elif name in added and path.is_dir() and not path.is_symlink():
             matches = all(
@@ -244,7 +244,10 @@ def run():
                 "--persistent-state", str(workspace / "state"), "--no-tty", "apply",
             ]
             subprocess.run(command, check=True)
-            desired = {str(path.relative_to(staged)): path for path in sorted(staged.rglob("*")) if path.is_file()}
+            desired = {
+                str(path.relative_to(staged)): path for path in sorted(staged.rglob("*"))
+                if path.is_symlink() or path.is_file()
+            }
             changes, links = plan(home, desired, previous, roots)
             review_zsh = False
             if ".zshrc" in links:

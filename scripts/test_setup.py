@@ -17,9 +17,9 @@ class SetupTest(unittest.TestCase):
         root = Path(temp.name)
         self.home = root / "home"
         self.home.mkdir()
-        self.checkout = root / "checkout with spaces"
+        self.checkout = root.resolve() / "checkout with spaces"
         self.checkout.mkdir()
-        for name in ("bootstrap", ".chezmoiroot", "home", "scripts"):
+        for name in ("bootstrap", ".chezmoiroot", "home", "scripts", "agents", "skills"):
             source = REPO / name
             if source.is_dir():
                 shutil.copytree(source, self.checkout / name, ignore=shutil.ignore_patterns("__pycache__"))
@@ -31,7 +31,7 @@ class SetupTest(unittest.TestCase):
         self.env.update(HOME=str(self.home), TERM="xterm-256color", SHELL="/bin/sh")
 
     def run_command(self, *args, success=True):
-        result = subprocess.run(args, env=self.env, capture_output=True, text=True, timeout=30)
+        result = subprocess.run(args, env=self.env, cwd=self.home, capture_output=True, text=True, timeout=30)
         if success:
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         else:
@@ -77,6 +77,95 @@ class SetupTest(unittest.TestCase):
         alacritty_command = shutil.which("alacritty")
         if alacritty_command:
             self.run_command(alacritty_command, "migrate", "--dry-run", "--config-file", str(alacritty))
+
+    def test_global_links_and_git(self):
+        personal = self.home / ".gitconfig"
+        personal.write_text("[pull]\n\tff = false\n")
+        instruction = self.home / ".claude/CLAUDE.md"
+        instruction.parent.mkdir()
+        instruction.write_text("private")
+        self.bootstrap("--apply", success=False)
+        self.assertEqual(instruction.read_text(), "private")
+        instruction.unlink()
+        self.bootstrap("--apply")
+        for path in (instruction, self.home / ".codex/AGENTS.md"):
+            self.assertTrue(path.is_symlink())
+            self.assertEqual(path.resolve(), self.checkout / "agents/AGENTS.md")
+        for provider in (".agents", ".claude"):
+            for name in ("repo-setup", "repo-maintenance"):
+                folder = self.home / provider / "skills" / name
+                self.assertTrue(folder.is_symlink())
+                self.assertEqual(folder.resolve(), self.checkout / "skills" / name)
+                header = (folder / "SKILL.md").read_text().split("---\n", 2)[1]
+                self.assertRegex(header, rf"^name: {name}\ndescription: [^\n]{{1,1024}}\n$")
+        for key, value in (("pull.ff", "false"), ("fetch.prune", "true"), ("init.defaultBranch", "main")):
+            self.assertEqual(self.run_command("git", "config", "--get", key).stdout.strip(), value)
+        instruction.unlink()
+        instruction.symlink_to(personal)
+        self.bootstrap("--apply", success=False)
+        self.bootstrap("--rollback", success=False)
+        self.assertEqual(instruction.resolve(), personal.resolve())
+
+    def test_skill_helpers(self):
+        self.bootstrap("--apply")
+        skills = self.home / ".agents/skills"
+        configure = skills / "repo-setup/scripts/configure-repo.sh"
+        check = skills / "repo-maintenance/scripts/check-branch.sh"
+        fake = self.home / "gh"
+        fake.write_text("""#!/bin/sh
+case "$1 $2 $3" in
+    "repo view --json") echo https://github.com/example/project ;;
+    "api --method GET")
+        enabled=false
+        if test -f "$HOME/updated"; then enabled=true; fi
+        others=true
+        if test -f "$HOME/updated"; then others=false; fi
+        echo example/project main "$enabled" "$enabled" true "$others" "$others" ;;
+    "api --method PATCH")
+        test ! -f "$HOME/updated" || exit 2
+        test "$4" = repos/example/project || exit 2
+        shift 4
+        test "$1 $2 $3 $4" = '-F allow_squash_merge=true -F delete_branch_on_merge=true' || exit 2
+        test "$5 $6 $7 $8 $9" = '-F allow_merge_commit=false -F allow_rebase_merge=false --jq' || exit 2
+        touch "$HOME/updated" ;;
+    "pr view 1") echo MERGED false main feature/test "$HEAD_SHA" "$MERGE_SHA" ;;
+    *) exit 2 ;;
+esac
+""")
+        fake.chmod(0o755)
+        self.env.update(PATH=f"{self.home}:{self.env['PATH']}", GIT_CONFIG_NOSYSTEM="1")
+        preview = self.run_command(configure, "--dry-run")
+        self.assertIn("allow_rebase_merge=false", preview.stdout)
+        self.assertFalse((self.home / "updated").exists())
+        apply = (configure, "--apply", "example/project")
+        self.assertIn("allow_merge_commit=false", self.run_command(*apply).stdout)
+        self.assertIn("No changes needed", self.run_command(*apply).stdout)
+
+        def git(*args):
+            return self.run_command("git", "-C", self.home, *args).stdout.strip()
+
+        git("init", "-b", "main")
+        git("config", "user.name", "Test")
+        git("config", "user.email", "test@example.invalid")
+        git("commit", "--allow-empty", "-m", "base")
+        git("switch", "-c", "feature/test")
+        (self.home / "example").touch()
+        git("add", "example")
+        git("commit", "-m", "feature")
+        self.env["HEAD_SHA"] = git("rev-parse", "HEAD")
+        git("switch", "main")
+        git("merge", "--squash", "feature/test")
+        git("commit", "-m", "squashed")
+        self.env["MERGE_SHA"] = git("rev-parse", "HEAD")
+        git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.assertNotIn("feature/test", git("branch", "--merged"))
+        command = (check, "1", "origin", "main")
+        self.assertIn("Local candidate", self.run_command(*command).stdout)
+        git("worktree", "add", "other", "feature/test")
+        self.assertIn("worktree", self.run_command(*command, success=False).stderr)
+        git("-C", "other", "commit", "--allow-empty", "-m", "unique")
+        git("-C", "other", "switch", "--detach")
+        self.assertIn("differs", self.run_command(*command, success=False).stderr)
 
     def test_managed_update_and_rollback(self):
         self.bootstrap("--apply")
